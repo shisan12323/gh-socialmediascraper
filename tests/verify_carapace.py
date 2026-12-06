@@ -17,7 +17,8 @@ fixture=C/'参数 with spaces.json';fixture.write_text('{"handle":"synthetic_car
 expected=json.loads((ROOT/'examples/carapace/catalog-provenance.json').read_text())['operationIds']
 def values(text):
  obj=json.loads(text);return [x['value'] if isinstance(x,dict) else x for x in obj.get('values',[])]
-def complete(*args):return values(call(['carapace','gh-socialmediascraper','export','gh-socialmediascraper',*args]))
+def complete(*args):
+ text=call(['carapace','gh-socialmediascraper','export','gh-socialmediascraper',*args]);print('CARAPACE_NATIVE_OUTPUT '+json.dumps({'args':args,'output':text},ensure_ascii=False));return values(text)
 try:
  commands=complete('');check('exact real command set no synthetic completion/execute',set(commands)=={'help','inspect','preview','search','setup'})
  flags=complete('search','--');check('search exposes only actual query/limit flags',set(flags)=={'--limit','--query'})
