@@ -16,7 +16,8 @@ gh=P/'bin/gh';gh.write_text('#!/bin/sh\necho executed >> "'+str(sentinel)+'"\nex
 os.environ['PATH']=str(P/'bin')+':'+os.environ['PATH']
 queries=['Show CLI help','Set up the fixed','Search the dated','Inspect required inputs','Preview a synthetic','Preview a caller-owned']
 if phase=='import':
- r=run(['navi','--print','--best-match','--query',queries[0],'--fzf-overrides',"--filter 'Yes | Show'",'repo','add','https://github.com/shisan12323/gh-socialmediascraper'])
+ os.environ['FZF_DEFAULT_OPTS']='--filter Yes'
+ r=run(['navi','--print','--best-match','--query',queries[0],'repo','add','https://github.com/shisan12323/gh-socialmediascraper'])
  check('normal public repo add returns help preview',r.stdout.strip()=='gh socialmediascraper --help')
  check('native import reports success','imported successfully' in r.stderr)
  (P/'import-stderr.txt').write_text(r.stderr)
