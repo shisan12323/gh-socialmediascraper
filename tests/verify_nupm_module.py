@@ -34,18 +34,18 @@ def nu(code, label, success=True):
     return result
 check('actual empty-network namespace', all(line.strip().split(':')[0]=='lo' for line in pathlib.Path('/proc/net/dev').read_text().splitlines()[2:]))
 original = inventory(stage/'socialmediascraper')
-prefix = 'use '+json.dumps(str(root/'nupm-source/nupm'))+'\n'
+prefix = 'use '+json.dumps(str(root/'nupm-source/nupm'), ensure_ascii=False)+'\n'
 try:
-    nu(prefix+'nupm install '+json.dumps(str(stage))+' --path --no-confirm\n', 'install')
+    nu(prefix+'nupm install '+json.dumps(str(stage), ensure_ascii=False)+' --path --no-confirm\n', 'install')
     check('native path installation preserves every staged module byte', inventory(installed)==original)
     check('native install preserves unrelated module', unrelated.read_text()=='preserve unrelated module')
-    duplicate = nu(prefix+'nupm install '+json.dumps(str(stage))+' --path --no-confirm\n', 'duplicate', success=False)
+    duplicate = nu(prefix+'nupm install '+json.dumps(str(stage), ensure_ascii=False)+' --path --no-confirm\n', 'duplicate', success=False)
     check('duplicate installation fails without force', duplicate.returncode != 0 and 'already installed' in duplicate.stderr)
     check('duplicate rejection preserves installed source', inventory(installed)==original)
     invalid = work/'invalid staging'
     invalid.mkdir()
     (invalid/'nupm.nuon').write_text(json.dumps({'name':'missing_native_module','type':'module','version':'0.0.0-local'}))
-    rejected = nu(prefix+'nupm install '+json.dumps(str(invalid))+' --path --no-confirm\n', 'missing-module', success=False)
+    rejected = nu(prefix+'nupm install '+json.dumps(str(invalid), ensure_ascii=False)+' --path --no-confirm\n', 'missing-module', success=False)
     check('missing named module is rejected', rejected.returncode != 0 and not (home/'modules/missing_native_module').exists())
     result = subprocess.run(['nu','--no-config-file',str(installed/'tests/test_socialmediascraper.nu')], env=environment, text=True, capture_output=True, timeout=180)
     print('NUPM_INSTALLED_NATIVE_NU_TEST '+json.dumps({'exit':result.returncode,'stdout':result.stdout,'stderr':result.stderr},ensure_ascii=False))
