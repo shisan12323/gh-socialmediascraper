@@ -48,7 +48,7 @@ elif sys.argv[1]=='offline':
     try:
       p=gh('socialmediascraper','inspect','--operation','tiktok_profile',good=False);check('changed client refuses execution','integrity mismatch' in p.stderr)
     finally:original.write_bytes(before)
-    server=T/'server';server.write_text('#!/bin/sh\nexec node "'+str(T/'cache/launcher.cjs')+'" "$@"\n');server.chmod(0o755)
+    server=T/'server';server.write_text('#!/bin/sh\nexec node "'+str(T/'cache/src/cli.js')+'" "$@"\n');server.chmod(0o755)
     p=subprocess.run(['node',str(T/'cache/smoke.cjs'),str(server)],check=True,text=True,capture_output=True,timeout=90);print(p.stdout)
     check('separate original18 MCP assertions pass',True)
     gh('extension','remove','socialmediascraper');check('native extension remove succeeds',True)
