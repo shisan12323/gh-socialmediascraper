@@ -6,10 +6,10 @@ It completes the CLI's real `help`, `setup`, `search`, `inspect` and `preview` c
 
 ## Review and build the exact proposed source
 
-Prerequisites are Linux x86-64, Git, Go compatible with the proposal's `go.mod` and GitHub CLI. The cloud build used Go 1.26.3. This source build downloads ordinary public Go dependencies; it is not a precompiled official Carapace release. Keep the upstream source's license and notices intact.
+Prerequisites are Linux x86-64 or ARM64, Git, Go compatible with the proposal's `go.mod` and GitHub CLI. The cloud build used Go 1.26.3. This source build downloads ordinary public Go dependencies; it is not a precompiled official Carapace release. Keep the upstream source's license and notices intact.
 
 ```sh
-gh extension install https://github.com/shisan12323/gh-socialmediascraper --pin 3e1331f3d419cdaed28142347daa09a1ebb8b66a
+gh extension install https://github.com/shisan12323/gh-socialmediascraper --pin 4f5806a001f4927361992c8a4847b991e4761ec7
 git clone https://github.com/shisan12323/carapace-bin carapace-socialmediascraper-source
 git -C carapace-socialmediascraper-source checkout --detach 4082176295fa4b34b15b1f617b4f90054dceb810
 cd carapace-socialmediascraper-source
@@ -40,7 +40,15 @@ The [original full native suite](https://github.com/shisan12323/gh-socialmediasc
 
 The separate [Bash installation/usability run47635527659](https://github.com/shisan12323/gh-socialmediascraper/actions/runs/47635527659), QA source `d4af30f1d3eca2ba874357284d43b761625a2f52`, rebuilt the exact proposed source at `4082176295fa4b34b15b1f617b4f90054dceb810`, installed the real GitHub extension with task-local XDG directories, and passed17 QA assertions on Ubuntu24.04 x86-64. The generated Bash registration returned the exact197 fixed operation IDs, filtered prefixes, real flags/limits and Unicode-space file paths through its actual callback. Three real Readline Tab cases in independent task-owned pseudo-terminals visibly displayed operation-prefix candidates, preview flags and the Unicode-space file. The test closed each disposable terminal without ever pressing Enter on a product line. Those actual Readline cases had no out-of-context `compopt` warning; separate non-Readline callback controls can emit that warning and are not presented as terminal-UI evidence.
 
-All completion checks ran nonroot in a namespace without an external network interface. A poisoned extension launcher remained untouched and no client bundle/cache was created. Native extension removal and preservation of the caller fixture passed. Earlier failures in fixture paths and test synchronization around Bash clearing `COMPREPLY`/redrawing prompts are preserved; the product completer source did not change to make these tests pass. The local synthetic PTY control was only a test-driver check, not product/Linux validation. This covers Bash on this Linux runner, not other shells, architectures, workstation keyboard hardware or GUI hosts.
+All completion checks ran nonroot in a namespace without an external network interface. A poisoned extension launcher remained untouched and no client bundle/cache was created. Native extension removal and preservation of the caller fixture passed. Earlier failures in fixture paths and test synchronization around Bash clearing `COMPREPLY`/redrawing prompts are preserved; the product completer source did not change to make these tests pass. The local synthetic PTY control was only a test-driver check, not product/Linux validation. That run covers Bash on Linux x64; the separate native ARM64 follow-up below covers the second architecture. Other shells, operating systems, workstation keyboard hardware and GUI hosts remain unverified.
+
+### Native ARM64 follow-up using the same proposed source
+
+[Actual native ARM64 run47639401428](https://github.com/shisan12323/gh-socialmediascraper/actions/runs/47639401428), QA source `8b39e3d8f4fa30eda98c74ed565490f59b06cc6a`, passed on Ubuntu24.04 ARM64 with native Go1.26.3, Node22.23.5 and kernel `aarch64`. It built the same unchanged eight Go files at `4082176295fa4b34b15b1f617b4f90054dceb810`; their byte hashes match the original x64 proof. Native generation, ordinary `force_all` and optimized `release,force_all` builds, all required Go/man tests and the full custom golangci-lint2.15.0 suite passed.
+
+Each ARM64 build passed the same28 completion/default-MCP assertions: exact197 dated identifiers, flags/limits/prefixes/files, actual installed extension routing, and author-required macro inventory and completion tools. Repeating them across CPU/build modes is not112 unique product features. The ARM64 run also passed17 Bash QA assertions with three actual Readline Tab cases and no out-of-context terminal warning, plus the original21 CLI and separate18 stdio assertions. Completion phases ran nonroot without an external network interface, never executed the poisoned extension launcher, and preserved caller files. Native removal of the actual test extension passed.
+
+The tested CLI core is the published native x64/ARM64 implementation at `4f5806a001f4927361992c8a4847b991e4761ec7`; the QA commit adds test fixtures only. That CLI launches the immutable SDK's declared Node bin, with its own platform/integrity checks and paid execution disabled. The fixed client archive, original SDK sources, schema and locks are unchanged. The [CLI's own native public-main run](https://github.com/shisan12323/gh-socialmediascraper/actions/runs/47637729161) independently verified both architectures. The completer remains a pending proposal, not an official Carapace release or a claim about other shells/package-manager targets.
 
 ## Fees, inputs and removal
 
