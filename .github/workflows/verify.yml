@@ -1,14 +1,23 @@
-name: Verify GitHub CLI extension
+name: Verify native Linux CLI architectures and Nu guide
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  cli:
-    runs-on: ubuntu-24.04
+  native-cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      SMS_EXPECT_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -16,8 +25,40 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.5
-      - name: Public pinned extension installation and integrity
-        run: python3 tests/verify.py online
-      - name: Actual isolated planning and native uninstall
+      - name: Actual runner identity and original native install/setup assertions
+        run: |
+          uname -a
+          node -p 'JSON.stringify({platform:process.platform,arch:process.arch,node:process.version})'
+          gh --version
+          python3 tests/verify.py online
+      - name: Actual architecture cache and unsupported guard negatives
+        run: python3 tests/verify_architecture_cache.py
+      - name: Original offline plans, integrity failures,18 stdio assertions and native removal
         run: |
           sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+  existing-nu-guide:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fixed standard Nu, cloud only
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/nu"
+          curl --proto '=https' --tlsv1.2 --fail --location --max-time 60 --max-filesize 80000000 https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
+          echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
+      - name: Existing original Nu module staged README native author toolkit
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/shisan12323/nu_scripts "$RUNNER_TEMP/nu-guide-source"
+          git -C "$RUNNER_TEMP/nu-guide-source" checkout --detach 17db395f486083fba97e8d07c427a3f4c46dbe6a
+          git -C "$RUNNER_TEMP/nu-guide-source" fetch origin 7a29c04f08bc53d9fa5e03f6882012ab2b0f17e8
+          cd "$RUNNER_TEMP/nu-guide-source"
+          git show 7a29c04f08bc53d9fa5e03f6882012ab2b0f17e8:modules/socialmediascraper/README.md > modules/socialmediascraper/README.md
+          git add modules/socialmediascraper/README.md
+          test "$(git diff --cached --name-only)" = modules/socialmediascraper/README.md
+          git diff --cached --check
+          nu --no-config-file -c 'use toolkit.nu; toolkit check pr --and-exit'
+          sha256sum modules/socialmediascraper/README.md
+          echo NU_NUPM_GUIDE_NATIVE_TOOLKIT_OK
