@@ -31,10 +31,13 @@ jobs:
           git -C "$RUNNER_TEMP/carapace-source" checkout --detach 72ac1909e54d1699136ef929deb8b77353acd76a
           cp -R examples/carapace/completers/linux/gh-socialmediascraper_completer "$RUNNER_TEMP/carapace-source/completers/linux/"
           cd "$RUNNER_TEMP/carapace-source"
-          gofmt -w completers/linux/gh-socialmediascraper_completer/cmd/*.go
+          gofmt -w completers/linux/gh-socialmediascraper_completer/main.go completers/linux/gh-socialmediascraper_completer/cmd/*.go
           go mod download
           go generate ./cmd/...
           go install -v -tags force_all ./cmd/carapace
+          mkdir -p "$RUNNER_TEMP/carapace-default"
+          cp "$GOBIN/carapace" "$RUNNER_TEMP/carapace-default/carapace"
+          go install -v -tags release,force_all ./cmd/carapace
           echo "$GOBIN" >> "$GITHUB_PATH"
           go version
           "$GOBIN/carapace" --version
@@ -45,6 +48,7 @@ jobs:
         run: python3 tests/verify.py online
       - name: Native completion, author-required MCP, files and extension bridge without networking
         run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$RUNNER_TEMP/carapace-default:$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_carapace.py"
           sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_carapace.py"
       - name: Separate original stdio assertions and native removal
         if: ${{ !cancelled() }}
@@ -83,10 +87,10 @@ jobs:
           r=pathlib.Path(os.environ['RUNNER_TEMP'])/'carapace-source'
           changes=subprocess.check_output(['git','diff','--name-only'],cwd=r,text=True).splitlines()
           assert changes==[],changes
-          files=sorted((r/'completers/linux/gh-socialmediascraper_completer/cmd').glob('*.go'))
-          assert len(files)==7
+          files=sorted((r/'completers/linux/gh-socialmediascraper_completer').rglob('*.go'))
+          assert len(files)==8
           for f in files:
               raw=f.read_bytes()
               print('CARAPACE_VERIFIED_FILE '+json.dumps({'path':str(f.relative_to(r)),'sha256':hashlib.sha256(raw).hexdigest(),'base64':base64.b64encode(raw).decode()}))
-          print('CARAPACE_NATIVE_SUITE_OK '+json.dumps({'base':'72ac1909e54d1699136ef929deb8b77353acd76a','files':7,'goGenerate':True,'forceAllBuild':True,'goCmdAndManTests':True,'customGcl':True,'originalTrackedFilesUnchanged':True,'providerModelPaidCalls':0,'browserCalls':0}))
+          print('CARAPACE_NATIVE_SUITE_OK '+json.dumps({'base':'72ac1909e54d1699136ef929deb8b77353acd76a','files':8,'goGenerate':True,'forceAllBuild':True,'releaseForceAllBuild':True,'goCmdAndManTests':True,'customGcl':True,'originalTrackedFilesUnchanged':True,'providerModelPaidCalls':0,'browserCalls':0}))
           PYPROOF

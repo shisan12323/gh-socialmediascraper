@@ -12,7 +12,9 @@ var rootCmd = &cobra.Command{
     Run: func(cmd *cobra.Command, args []string) {},
 }
 
-func Execute() error { return rootCmd.Execute() }
+func Execute() error {
+    return rootCmd.Execute()
+}
 
 func init() {
     carapace.Gen(rootCmd).Standalone()
