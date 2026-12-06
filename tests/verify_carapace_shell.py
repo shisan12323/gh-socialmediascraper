@@ -10,8 +10,9 @@ def check(name, condition):
     checks.append(name)
 
 check('real network namespace without external interface', all(line.strip().split(':')[0] == 'lo' for line in pathlib.Path('/proc/net/dev').read_text().splitlines()[2:]))
-launcher = P/'gh-config/extensions/gh-socialmediascraper/gh-socialmediascraper'
-check('actual installed extension exists', launcher.is_file())
+launchers = [f for f in P.rglob('gh-socialmediascraper') if f.is_file() and (f.parent/'lib/cache.cjs').is_file()]
+check('exactly one actual installed extension exists in owned data', len(launchers) == 1)
+launcher = launchers[0]
 sentinel = P/'extension-executed'
 original = launcher.read_bytes()
 launcher.write_text('#!/bin/sh\necho executed >> "' + str(sentinel) + '"\nexit 95\n')

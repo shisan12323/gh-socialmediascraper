@@ -35,6 +35,8 @@ jobs:
         run: |
           set -euo pipefail
           export GH_CONFIG_DIR="$RUNNER_TEMP/carapace-shell-qa/gh-config"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/carapace-shell-qa/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/carapace-shell-qa/data"
           mkdir -p "$GH_CONFIG_DIR"
           gh extension install https://github.com/shisan12323/gh-socialmediascraper --pin 3e1331f3d419cdaed28142347daa09a1ebb8b66a
           gh extension list
@@ -47,5 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           export GH_CONFIG_DIR="$RUNNER_TEMP/carapace-shell-qa/gh-config"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/carapace-shell-qa/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/carapace-shell-qa/data"
           gh extension remove socialmediascraper
-          test ! -e "$GH_CONFIG_DIR/extensions/gh-socialmediascraper"
+          test -z "$(find "$RUNNER_TEMP/carapace-shell-qa" -type d -name gh-socialmediascraper -print -quit)"
