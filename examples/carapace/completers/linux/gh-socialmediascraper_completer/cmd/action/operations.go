@@ -1,11 +1,15 @@
-package cmd
+package action
 
 import "github.com/carapace-sh/carapace"
 
 // Fixed MIT client catalog from the original v0.1.1 source archive.
 // catalog/openapi.json SHA256: e58d0cbcded712fe170c92605f6f15e8758f7ba9efbd29e4ce11a0aaeaae0810.
 // Identifiers are dated suggestions, not live discovery or paid API execution.
-func actionOperations() carapace.Action {
+// ActionOperations completes identifiers from the fixed client catalog.
+//
+//	tiktok_profile
+//	youtube_profile
+func ActionOperations() carapace.Action {
     return carapace.ActionValues(
         "amazon_shop",
         "apple_music_album",

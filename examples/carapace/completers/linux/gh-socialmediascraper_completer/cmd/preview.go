@@ -2,6 +2,7 @@ package cmd
 
 import (
     "github.com/carapace-sh/carapace"
+    "github.com/carapace-sh/carapace-bin/completers/linux/gh-socialmediascraper_completer/cmd/action"
     "github.com/spf13/cobra"
     "github.com/spf13/pflag"
 )
@@ -21,7 +22,7 @@ func init() {
     previewCmd.MarkFlagRequired("parameters-file")
     rootCmd.AddCommand(previewCmd)
     carapace.Gen(previewCmd).FlagCompletion(carapace.ActionMap{
-        "operation": actionOperations(),
+        "operation": action.ActionOperations(),
         "parameters-file": carapace.ActionFiles(),
     })
 }
