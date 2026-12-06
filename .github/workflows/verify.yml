@@ -1,10 +1,10 @@
-name: Verify native Linux CLI architectures
+name: Verify existing Brioche package native architectures
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  native-cli:
+  native:
     strategy:
       fail-fast: false
       matrix:
@@ -14,25 +14,20 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
-      GH_TOKEN: ${{ github.token }}
       SMS_EXPECT_ARCH: ${{ matrix.arch }}
+      SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS: "false"
+      SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD: "0"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - name: Official signed installer and workspace-supported nightly
+        uses: brioche-dev/setup-brioche@9b82d4ee697500f7d81f6397a943935ffa3d887b
         with:
-          node-version: 22.23.5
-      - name: Actual runner identity and original native install/setup assertions
-        run: |
-          uname -a
-          node -p 'JSON.stringify({platform:process.platform,arch:process.arch,node:process.version})'
-          gh --version
-          python3 tests/verify.py online
-      - name: Actual architecture cache and unsupported guard negatives
-        run: python3 tests/verify_architecture_cache.py
-      - name: Original offline plans, integrity failures,18 stdio assertions and native removal
-        run: |
-          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+          version: nightly
+          install-root: ${{ runner.temp }}/sms-brioche-install
+          install-bin-dir: ${{ runner.temp }}/sms-brioche-bin
+      - name: Real native format/build/install/licenses/containers and safe removal
+        run: python3 examples/brioche/verify_brioche_native.py
