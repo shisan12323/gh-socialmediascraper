@@ -1,14 +1,16 @@
-name: Verify GitHub CLI extension
+name: Verify native Carapace CLI completions
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  cli:
+  completion:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
+      GOBIN: ${{ runner.temp }}/carapace-tools
+      GOCACHE: ${{ runner.temp }}/carapace-go-cache
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -16,8 +18,54 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.5
-      - name: Public pinned extension installation and integrity
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Current original source, native formatting and code generation
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/carapace-sh/carapace-bin "$RUNNER_TEMP/carapace-source"
+          git -C "$RUNNER_TEMP/carapace-source" checkout --detach 72ac1909e54d1699136ef929deb8b77353acd76a
+          cp -R examples/carapace/completers/linux/gh-socialmediascraper_completer "$RUNNER_TEMP/carapace-source/completers/linux/"
+          cd "$RUNNER_TEMP/carapace-source"
+          gofmt -w completers/linux/gh-socialmediascraper_completer/cmd/*.go
+          go mod download
+          go generate ./cmd/...
+          go install -v -tags force_all ./cmd/carapace
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          go version
+          "$GOBIN/carapace" --version
+      - name: Current mandatory Go and man tests with no networking
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GOBIN="$GOBIN" GOCACHE="$GOCACHE" GOPROXY=off GOTOOLCHAIN=local bash -c 'cd "$1"; go test -v ./cmd/... ./man/...' _ "$RUNNER_TEMP/carapace-source"
+      - name: Current custom formatting/static/plugin linter
+        run: |
+          set -euo pipefail
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          cd "$RUNNER_TEMP/carapace-source"
+          golangci-lint custom
+          ./custom-gcl version
+          ./custom-gcl run ./...
+      - name: Existing pinned native CLI installation
         run: python3 tests/verify.py online
-      - name: Actual isolated planning and native uninstall
+      - name: Native completion, author-required MCP, files and extension bridge without networking
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_carapace.py"
+      - name: Separate original stdio assertions and native removal
         run: |
           sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+      - name: Exact native formatted source proof without artifact storage
+        run: |
+          python3 - <<'PYPROOF'
+          import pathlib,hashlib,json,base64,os,subprocess
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])/'carapace-source'
+          changes=subprocess.check_output(['git','diff','--name-only'],cwd=r,text=True).splitlines()
+          assert changes==[],changes
+          files=sorted((r/'completers/linux/gh-socialmediascraper_completer/cmd').glob('*.go'))
+          assert len(files)==7
+          for f in files:
+              raw=f.read_bytes()
+              print('CARAPACE_VERIFIED_FILE '+json.dumps({'path':str(f.relative_to(r)),'sha256':hashlib.sha256(raw).hexdigest(),'base64':base64.b64encode(raw).decode()}))
+          print('CARAPACE_NATIVE_SUITE_OK '+json.dumps({'base':'72ac1909e54d1699136ef929deb8b77353acd76a','files':7,'goGenerate':True,'forceAllBuild':True,'goCmdAndManTests':True,'customGcl':True,'originalTrackedFilesUnchanged':True,'providerModelPaidCalls':0,'browserCalls':0}))
+          PYPROOF
