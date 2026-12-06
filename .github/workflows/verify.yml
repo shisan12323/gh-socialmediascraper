@@ -1,23 +1,32 @@
-name: Verify native Linux CLI architectures
+name: Verify native Navi on Linux x64 and ARM64
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  native-cli:
+  navi:
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
             arch: x64
+            machine: x86_64
+            asset: navi-v2.24.0-x86_64-unknown-linux-musl.tar.gz
+            bytes: 1418230
           - runner: ubuntu-24.04-arm
             arch: arm64
+            machine: aarch64
+            asset: navi-v2.24.0-aarch64-unknown-linux-gnu.tar.gz
+            bytes: 1234121
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      NAVI_ASSET: ${{ matrix.asset }}
+      NAVI_EXPECTED_BYTES: ${{ matrix.bytes }}
       SMS_EXPECT_ARCH: ${{ matrix.arch }}
+      SMS_EXPECT_MACHINE: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -25,14 +34,32 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.5
-      - name: Actual runner identity and original native install/setup assertions
+      - name: Exact native identity and official fixed Navi release
         run: |
+          set -euo pipefail
+          test "$(node -p process.arch)" = "$SMS_EXPECT_ARCH"
+          test "$(uname -m)" = "$SMS_EXPECT_MACHINE"
           uname -a
-          node -p 'JSON.stringify({platform:process.platform,arch:process.arch,node:process.version})'
-          gh --version
-          python3 tests/verify.py online
-      - name: Actual architecture cache and unsupported guard negatives
-        run: python3 tests/verify_architecture_cache.py
-      - name: Original offline plans, integrity failures,18 stdio assertions and native removal
+          if ! command -v fzf >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends fzf; fi
+          mkdir "$RUNNER_TEMP/navi-bin"
+          curl --proto '=https' --tlsv1.2 --fail --location --max-time 60 --max-filesize 2000000 "https://github.com/denisidoro/navi/releases/download/v2.24.0/$NAVI_ASSET" -o "$RUNNER_TEMP/navi.tgz"
+          test "$(stat -c %s "$RUNNER_TEMP/navi.tgz")" = "$NAVI_EXPECTED_BYTES"
+          if [ "$SMS_EXPECT_ARCH" = x64 ]; then echo "f334047479241f7c8b48d091f4e814dcc798a51a74dfd04ee63cbf67e8c921ba  $RUNNER_TEMP/navi.tgz" | sha256sum -c -; fi
+          tar -xzf "$RUNNER_TEMP/navi.tgz" -C "$RUNNER_TEMP/navi-bin"
+          find "$RUNNER_TEMP/navi-bin" -type f -name navi -exec install -m755 {} "$RUNNER_TEMP/navi" \;
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/navi" --version
+          fzf --version
+          python3 - <<'PYTOOL'
+          import pathlib,hashlib,json,os,platform
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'navi.tgz'
+          print('NAVI_TOOL_PROVENANCE '+json.dumps({'asset':os.environ['NAVI_ASSET'],'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'kernelMachine':platform.machine(),'officialApiDigestAvailable':False,'independentSignatureVerified':False}))
+          PYTOOL
+      - name: Existing native CLI pinned installation and fixed client setup
+        run: python3 tests/verify.py online
+      - name: Six native selections and actual offline planning commands
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_navi.py"
+      - name: Original independent stdio assertions and native extension removal
         run: |
           sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
