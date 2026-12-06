@@ -1,4 +1,4 @@
-import pathlib, subprocess, os, json, re
+import pathlib, subprocess, os, json, re, pty, select, time, termios, fcntl
 
 P = pathlib.Path(os.environ['RUNNER_TEMP']) / 'carapace-shell-qa'
 P.mkdir(exist_ok=True)
@@ -58,9 +58,73 @@ try:
     check('Bash exposes only real preview flags', set(values) == {'--operation', '--parameters-file'})
     values = complete('gh socialmediascraper preview --parameters-file ' + str(P) + '/')
     check('Bash escaped Unicode-space caller path is offered', any('参数' in value and 'with' in value and 'spaces.json' in value for value in values))
+
+    # Actual Readline completion in a task-owned pseudo-terminal. Never press
+    # Enter on a product command: Tab, then Ctrl-C, then read COMPREPLY.
+    master, slave = pty.openpty()
+    def own_terminal():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    terminal_env = os.environ.copy()
+    terminal_env.update(PS1='SMS_QA_PROMPT> ', TERM='xterm-256color', LC_ALL='C.UTF-8')
+    shell = subprocess.Popen(['bash', '--noprofile', '--norc', '-i'], stdin=slave, stdout=slave, stderr=slave, env=terminal_env, preexec_fn=own_terminal)
+    os.close(slave)
+    transcript = bytearray()
+    pending = bytearray()
+    def read_until(marker, timeout=30):
+        end = time.monotonic() + timeout
+        while marker not in pending:
+            if time.monotonic() > end:
+                raise AssertionError('Readline timeout ' + repr(bytes(pending)[-1200:]))
+            ready, _, _ = select.select([master], [], [], min(1, end-time.monotonic()))
+            if ready:
+                data = os.read(master, 65536)
+                if not data:
+                    raise AssertionError('Unexpected PTY EOF')
+                pending.extend(data)
+                transcript.extend(data)
+        position = pending.index(marker) + len(marker)
+        output = bytes(pending[:position])
+        del pending[:position]
+        return output
+    def send(text):
+        os.write(master, text)
+    try:
+        read_until(b'SMS_QA_PROMPT> ')
+        send(b"source <(carapace gh bash); bind 'set show-all-if-ambiguous on'; bind 'set completion-query-items 0'; printf 'SMS_SETUP_OK\\n'\n")
+        read_until(b'SMS_SETUP_OK\r\n')
+        read_until(b'SMS_QA_PROMPT> ')
+        cases = [
+            ('gh socialmediascraper inspect --operation tiktok_pro', 'prefix'),
+            ('gh socialmediascraper preview --', 'flags'),
+            ('gh socialmediascraper preview --parameters-file ' + str(P) + '/', 'files'),
+        ]
+        for line, kind in cases:
+            send(line.encode() + b'\t')
+            time.sleep(1)
+            send(b'\x03')
+            read_until(b'SMS_QA_PROMPT> ')
+            send(b"printf 'SMS_VALUES_BEGIN\\000'; printf '%s\\000' \"${COMPREPLY[@]}\"; printf 'SMS_VALUES_END\\n'\n")
+            raw = read_until(b'SMS_VALUES_END\r\n')
+            segment = raw.split(b'SMS_VALUES_BEGIN\x00', 1)[1].split(b'SMS_VALUES_END', 1)[0]
+            actual = [value.decode() for value in segment.split(b'\x00') if value]
+            if kind == 'prefix':
+                check('actual Readline Tab returns fixed operation prefix', set(actual) == {value for value in operations if value.startswith('tiktok_pro')})
+            elif kind == 'flags':
+                check('actual Readline Tab returns real preview flags', set(actual) == {'--operation', '--parameters-file'})
+            else:
+                check('actual Readline Tab offers escaped Unicode-space path', any('参数' in value and 'with' in value and 'spaces.json' in value for value in actual))
+            print('CARAPACE_READLINE_CASE ' + json.dumps({'kind': kind, 'values': actual, 'productCommandExecuted': False}, ensure_ascii=False))
+            read_until(b'SMS_QA_PROMPT> ')
+        check('actual Readline has no out-of-context compopt warning', b'not currently executing completion' not in transcript)
+    finally:
+        send(b'\x03exit\n')
+        shell.wait(timeout=10)
+        os.close(master)
+        (P/'readline-transcript.txt').write_bytes(transcript)
     check('completion does not execute extension launcher', not sentinel.exists())
     check('caller file unchanged', fixture.read_text() == '{"handle":"synthetic_shell"}')
     check('no client bundle cache created', not (P/'cache').exists())
 finally:
     launcher.write_bytes(original)
-print('CARAPACE_BASH_QA ' + json.dumps({'checks': checks, 'scope': 'Actual generated registration and callback/COMPREPLY; not physical Tab UI or other shell support', 'paidCalls': 0, 'providerCalls': 0, 'modelCalls': 0, 'browserCalls': 0}, ensure_ascii=False))
+print('CARAPACE_BASH_QA ' + json.dumps({'checks': checks, 'scope': 'Native generated registration/callbacks and actual Bash Readline Tab in isolated PTY, Ctrl-C before product execution; not other shell or operating-system support', 'paidCalls': 0, 'providerCalls': 0, 'modelCalls': 0, 'browserCalls': 0}, ensure_ascii=False))
