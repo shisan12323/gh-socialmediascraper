@@ -1,4 +1,4 @@
-import pathlib, subprocess, os, json, re, pty, select, time, termios, fcntl
+import pathlib, subprocess, os, json, re, pty, select, time, termios, fcntl, signal
 
 P = pathlib.Path(os.environ['RUNNER_TEMP']) / 'carapace-shell-qa'
 P.mkdir(exist_ok=True)
@@ -60,7 +60,8 @@ try:
     check('Bash escaped Unicode-space caller path is offered', any('参数' in value and 'with' in value and 'spaces.json' in value for value in values))
 
     # Actual Readline completion in a task-owned pseudo-terminal. Never press
-    # Enter on a product command: Tab, then Ctrl-C, then read COMPREPLY.
+    # Enter on a product command. Bash clears COMPREPLY after completing;
+    # observe the actual displayed suggestions instead, then Ctrl-C.
     master, slave = pty.openpty()
     def own_terminal():
         os.setsid()
@@ -101,27 +102,38 @@ try:
         ]
         for line, kind in cases:
             send(line.encode() + b'\t')
-            time.sleep(1)
+            if kind == 'prefix':
+                displayed = read_until(b'tiktok_profile_videos')
+                expected_prefix = [value for value in operations if value.startswith('tiktok_pro')]
+                check('actual Readline Tab displays all fixed operation-prefix suggestions', all(value.encode() in displayed for value in expected_prefix))
+            elif kind == 'flags':
+                displayed = read_until(b'--parameters-file')
+                check('actual Readline Tab displays both real preview flags', all(value in displayed for value in [b'--operation', b'--parameters-file']))
+            else:
+                displayed = read_until(b'spaces.json')
+                check('actual Readline Tab displays Unicode-space caller path', '参数'.encode() in displayed and b'with' in displayed)
+            print('CARAPACE_READLINE_CASE ' + json.dumps({'kind': kind, 'actualTerminalDisplay': displayed.decode(errors='replace'), 'productCommandExecuted': False}, ensure_ascii=False))
             send(b'\x03')
             read_until(b'SMS_QA_PROMPT> ')
-            send(b"printf 'SMS_VALUES_BEGIN\\000'; printf '%s\\000' \"${COMPREPLY[@]}\"; printf 'SMS_VALUES_END\\n'\n")
-            raw = read_until(b'SMS_VALUES_END\r\n')
-            segment = raw.split(b'SMS_VALUES_BEGIN\x00', 1)[1].split(b'SMS_VALUES_END', 1)[0]
-            actual = [value.decode() for value in segment.split(b'\x00') if value]
-            if kind == 'prefix':
-                check('actual Readline Tab returns fixed operation prefix', set(actual) == {value for value in operations if value.startswith('tiktok_pro')})
-            elif kind == 'flags':
-                check('actual Readline Tab returns real preview flags', set(actual) == {'--operation', '--parameters-file'})
-            else:
-                check('actual Readline Tab offers escaped Unicode-space path', any('参数' in value and 'with' in value and 'spaces.json' in value for value in actual))
-            print('CARAPACE_READLINE_CASE ' + json.dumps({'kind': kind, 'values': actual, 'productCommandExecuted': False}, ensure_ascii=False))
+            send(b"printf 'SMS_ABORT_OK\\n'\n")
+            read_until(b'SMS_ABORT_OK\r\n')
             read_until(b'SMS_QA_PROMPT> ')
         check('actual Readline has no out-of-context compopt warning', b'not currently executing completion' not in transcript)
     finally:
-        send(b'\x03exit\n')
-        shell.wait(timeout=10)
+        send(b'\x03')
+        try:
+            read_until(b'SMS_QA_PROMPT> ', timeout=3)
+        except (AssertionError, OSError):
+            pass
+        send(b'exit\n')
+        try:
+            shell.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(shell.pid, signal.SIGTERM)
+            shell.wait(timeout=5)
         os.close(master)
         (P/'readline-transcript.txt').write_bytes(transcript)
+        print('CARAPACE_READLINE_TRANSCRIPT '+json.dumps(transcript.decode(errors='replace')))
     check('completion does not execute extension launcher', not sentinel.exists())
     check('caller file unchanged', fixture.read_text() == '{"handle":"synthetic_shell"}')
     check('no client bundle cache created', not (P/'cache').exists())
