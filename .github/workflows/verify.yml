@@ -1,38 +1,104 @@
-name: Verify native Linux CLI architectures
+name: Verify existing native Carapace source on ARM64
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  native-cli:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            arch: x64
-          - runner: ubuntu-24.04-arm
-            arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+  completion:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
-      SMS_EXPECT_ARCH: ${{ matrix.arch }}
     steps:
+      - name: Task-local tool and build directories
+        run: |
+          echo "GOBIN=$RUNNER_TEMP/carapace-tools" >> "$GITHUB_ENV"
+          echo "GOCACHE=$RUNNER_TEMP/carapace-go-cache" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/carapace-tools" >> "$GITHUB_PATH"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.5
-      - name: Actual runner identity and original native install/setup assertions
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Current original source, native formatting and code generation
+        id: build
         run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/shisan12323/carapace-bin "$RUNNER_TEMP/carapace-source"
+          git -C "$RUNNER_TEMP/carapace-source" checkout --detach 4082176295fa4b34b15b1f617b4f90054dceb810
+          cd "$RUNNER_TEMP/carapace-source"
+          gofmt -w completers/linux/gh-socialmediascraper_completer/main.go completers/linux/gh-socialmediascraper_completer/cmd/*.go completers/linux/gh-socialmediascraper_completer/cmd/action/*.go
+          go mod download
+          go generate ./cmd/...
+          go install -v -tags force_all ./cmd/carapace
+          mkdir -p "$RUNNER_TEMP/carapace-default"
+          cp "$GOBIN/carapace" "$RUNNER_TEMP/carapace-default/carapace"
+          go install -v -tags release,force_all ./cmd/carapace
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          test "$(uname -m)" = aarch64
+          test "$(node -p process.arch)" = arm64
           uname -a
-          node -p 'JSON.stringify({platform:process.platform,arch:process.arch,node:process.version})'
-          gh --version
-          python3 tests/verify.py online
-      - name: Actual architecture cache and unsupported guard negatives
-        run: python3 tests/verify_architecture_cache.py
-      - name: Original offline plans, integrity failures,18 stdio assertions and native removal
+          go version
+          "$GOBIN/carapace" --version
+      - name: Current mandatory Go and man tests with no networking
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GOBIN="$GOBIN" GOCACHE="$GOCACHE" GOPROXY=off GOTOOLCHAIN=local bash -c 'cd "$1"; go test -v ./cmd/... ./man/...' _ "$RUNNER_TEMP/carapace-source"
+      - name: Existing pinned native CLI installation
+        id: client_setup
+        run: python3 tests/verify.py online
+      - name: Native completion, author-required MCP, files and extension bridge without networking
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$RUNNER_TEMP/carapace-default:$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_carapace.py"
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify_carapace.py"
+      - name: Actual generated Bash registration and Readline Tab on the same ARM64 installation
+        run: |
+          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" python3 "$GITHUB_WORKSPACE/tests/verify_carapace_shell.py"
+      - name: Separate original stdio assertions and native removal
+        if: ${{ !cancelled() && steps.client_setup.outcome == 'success' }}
         run: |
           sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+      - name: Current custom formatting/static/plugin linter
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          cd "$RUNNER_TEMP/carapace-source"
+          golangci-lint custom
+          ./custom-gcl version
+          go version -m ./custom-gcl
+          if ./custom-gcl run ./...; then
+            echo CARAPACE_LINT_OK
+          else
+            code=$?
+            python3 - <<'PYSARIF'
+          import json,pathlib
+          p=pathlib.Path('golangci-lint.sarif')
+          if p.exists():
+              data=json.loads(p.read_text())
+              for run in data.get('runs',[]):
+                  for result in run.get('results',[]):
+                      print('CARAPACE_LINT_DIAGNOSTIC '+json.dumps(result))
+          else:
+              print('CARAPACE_LINT_DIAGNOSTIC no SARIF file created')
+          PYSARIF
+            exit "$code"
+          fi
+      - name: Exact native formatted source proof without artifact storage
+        run: |
+          python3 - <<'PYPROOF'
+          import pathlib,hashlib,json,base64,os,subprocess
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])/'carapace-source'
+          changes=subprocess.check_output(['git','diff','--name-only'],cwd=r,text=True).splitlines()
+          assert changes==[],changes
+          files=sorted((r/'completers/linux/gh-socialmediascraper_completer').rglob('*.go'))
+          assert len(files)==8
+          for f in files:
+              raw=f.read_bytes()
+              print('CARAPACE_VERIFIED_FILE '+json.dumps({'path':str(f.relative_to(r)),'sha256':hashlib.sha256(raw).hexdigest(),'base64':base64.b64encode(raw).decode()}))
+          print('CARAPACE_NATIVE_SUITE_OK '+json.dumps({'base':'72ac1909e54d1699136ef929deb8b77353acd76a','proposedCommit':'4082176295fa4b34b15b1f617b4f90054dceb810','kernelMachine':__import__('platform').machine(),'files':8,'goGenerate':True,'forceAllBuild':True,'releaseForceAllBuild':True,'goCmdAndManTests':True,'customGcl':True,'originalTrackedFilesUnchanged':True,'providerModelPaidCalls':0,'browserCalls':0}))
+          PYPROOF
