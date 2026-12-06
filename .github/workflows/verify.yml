@@ -1,14 +1,12 @@
-name: Verify GitHub CLI extension
+name: Verify native Nu module path installation
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  cli:
+  nupm-module:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -16,8 +14,31 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.5
-      - name: Public pinned extension installation and integrity
-        run: python3 tests/verify.py online
-      - name: Actual isolated planning and native uninstall
+      - name: Fixed public original sources and standard native Nu runtime
         run: |
-          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+          set -euo pipefail
+          git clone --filter=blob:none --sparse --no-checkout https://github.com/shisan12323/nu_scripts "$RUNNER_TEMP/nu-source"
+          git -C "$RUNNER_TEMP/nu-source" sparse-checkout set --no-cone '/modules/socialmediascraper/' '/LICENSE'
+          git -C "$RUNNER_TEMP/nu-source" checkout --detach 17db395f486083fba97e8d07c427a3f4c46dbe6a
+          git clone --filter=blob:none --no-checkout https://github.com/nushell/nupm "$RUNNER_TEMP/nupm-source"
+          git -C "$RUNNER_TEMP/nupm-source" checkout --detach 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
+          mkdir "$RUNNER_TEMP/nu"
+          curl --proto '=https' --tlsv1.2 --fail --location --max-time 60 --max-filesize 80000000 https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
+          echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
+      - name: Existing unchanged fixed client prerequisite, cloud only
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --fail --location --max-time 60 --max-filesize 4000000 https://github.com/shisan12323/proto-socialmediascraper-mcp/releases/download/v0.1.1/socialmediascraper-mcp-0.1.1-proto-linux-x64.tar.gz -o "$RUNNER_TEMP/bundle.tgz"
+          echo "d3c9416421430b08efc1021b1fad5f8aa619a71c19704fde6d068b75203e9495  $RUNNER_TEMP/bundle.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/client"
+          tar -xzf "$RUNNER_TEMP/bundle.tgz" -C "$RUNNER_TEMP/client" --strip-components=1
+          printf '#!/bin/sh\nexec node "%s/launcher.cjs" "$@"\n' "$RUNNER_TEMP/client" > "$RUNNER_TEMP/sms-server"
+          chmod 755 "$RUNNER_TEMP/sms-server"
+          echo "SMS_TEST_SERVER=$RUNNER_TEMP/sms-server" >> "$GITHUB_ENV"
+      - name: Actual native path installation, original module18 assertions and safe removal
+        run: |
+          nu --version
+          node --version
+          sudo unshare --net -- runuser -u runner -- env PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" SMS_TEST_SERVER="$SMS_TEST_SERVER" python3 "$GITHUB_WORKSPACE/tests/verify_nupm_module.py"
