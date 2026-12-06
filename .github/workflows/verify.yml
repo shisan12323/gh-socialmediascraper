@@ -1,23 +1,51 @@
-name: Verify GitHub CLI extension
+name: Verify proposed Carapace Bash registration
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  cli:
+  bash:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          node-version: 22.23.5
-      - name: Public pinned extension installation and integrity
-        run: python3 tests/verify.py online
-      - name: Actual isolated planning and native uninstall
+          go-version: '1.26.3'
+          cache: false
+      - name: Build the exact already verified proposed source
         run: |
-          sudo --preserve-env=GH_TOKEN unshare --net -- runuser -u runner -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" python3 "$GITHUB_WORKSPACE/tests/verify.py" offline
+          set -euo pipefail
+          export GOBIN="$RUNNER_TEMP/carapace-bin"
+          export GOCACHE="$RUNNER_TEMP/carapace-go-cache"
+          git clone --filter=blob:none --no-checkout https://github.com/shisan12323/carapace-bin "$RUNNER_TEMP/carapace-source"
+          git -C "$RUNNER_TEMP/carapace-source" checkout --detach 4082176295fa4b34b15b1f617b4f90054dceb810
+          cd "$RUNNER_TEMP/carapace-source"
+          go generate ./cmd/...
+          go install -tags release,force_all ./cmd/carapace
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          go version
+          "$GOBIN/carapace" --version
+          bash --version
+      - name: Install existing real extension in task-local metadata without client setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_CONFIG_DIR="$RUNNER_TEMP/carapace-shell-qa/gh-config"
+          mkdir -p "$GH_CONFIG_DIR"
+          gh extension install https://github.com/shisan12323/gh-socialmediascraper --pin 3e1331f3d419cdaed28142347daa09a1ebb8b66a
+          gh extension list
+      - name: Native Bash registration and callbacks without network or client execution
+        run: |
+          sudo unshare --net -- runuser -u runner -- env PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" python3 "$GITHUB_WORKSPACE/tests/verify_carapace_shell.py"
+      - name: Remove only test-owned extension metadata
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GH_CONFIG_DIR="$RUNNER_TEMP/carapace-shell-qa/gh-config"
+          gh extension remove socialmediascraper
+          test ! -e "$GH_CONFIG_DIR/extensions/gh-socialmediascraper"
